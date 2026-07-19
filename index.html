@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Carnet de Trafic Radio</title>
+
+<style>
+
+*{
+    box-sizing:border-box;
+    margin:0;
+    padding:0;
+    font-family:Segoe UI,Arial,sans-serif;
+}
+
+body{
+    background:#2B2B2B;
+    color:white;
+    padding:20px;
+}
+
+.container{
+    max-width:1600px;
+    margin:auto;
+}
+
+h1{
+    text-align:center;
+    margin-bottom:20px;
+    font-size:32px;
+    font-weight:700;
+}
+
+.form-grid{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:12px;
+    margin-bottom:20px;
+}
+
+input{
+    width:100%;
+    background:#E8E8E8;
+    color:#000;
+    border:none;
+    border-radius:14px;
+    padding:14px;
+    font-size:18px;
+    font-weight:700;
+    text-transform:uppercase;
+}
+
+input:focus{
+    outline:none;
+    box-shadow:0 0 8px #4DA3FF;
+}
+
+.actions{
+    display:flex;
+    gap:10px;
+    margin-bottom:20px;
+}
+
+button{
+    border:none;
+    border-radius:14px;
+    padding:14px 22px;
+    color:white;
+    font-size:18px;
+    font-weight:700;
+    cursor:pointer;
+}
+
+.btn-save{
+    background:#1976D2;
+}
+
+.btn-export{
+    background:#2E7D32;
+}
+
+.btn-clear{
+    background:#C62828;
+}
+
+table{
+    width:100%;
+    border-collapse:collapse;
+    background:#3A3A3A;
+}
+
+th,td{
+    border:1px solid #555;
+    padding:8px;
+    text-align:center;
+}
+
+th{
+    background:#1E1E1E;
+}
+
+tr:hover{
+    background:#555;
+    cursor:pointer;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>CARNET DE TRAFIC RADIO</h1>
+
+<div class="form-grid">
+
+<input id="date" placeholder="DATE JJ/MM/AA">
+<input id="utc" placeholder="UTC">
+<input id="freq" placeholder="FREQUENCE">
+<input id="call" placeholder="INDICATIF">
+
+<input id="prenom" placeholder="PRENOM">
+<input id="qth" placeholder="QTH">
+<input id="locator" placeholder="LOCATOR">
+<input id="report" placeholder="REPORT">
+
+<input id="myqth" placeholder="MON QTH">
+<input id="mylocator" placeholder="MON LOCATOR">
+<input id="myreport" placeholder="MON REPORT">
+<input id="distance" placeholder="DISTANCE KM" readonly>
+
+</div>
+
+<div class="actions">
+
+<button class="btn-save" onclick="saveQSO()">ENREGISTRER</button>
+
+<button class="btn-export" onclick="exportCSV()">
+EXPORT EXCEL
+</button>
+
+<button class="btn-clear" onclick="clearLog()">
+VIDER CARNET
+</button>
+
+</div>
+
+<table>
+
+<thead>
+<tr>
+<th>Date</th>
+<th>UTC</th>
+<th>Fréquence</th>
+<th>Indicatif</th>
+<th>Prénom</th>
+<th>QTH</th>
+<th>Locator</th>
+<th>Report</th>
+<th>Mon QTH</th>
+<th>Mon Locator</th>
+<th>Mon Report</th>
+<th>Distance Km</th>
+</tr>
+</thead>
+
+<tbody id="logBody"></tbody>
+
+</table>
+
+</div>
+
+<script>
+
+let editIndex = -1;
+let horlogeActive = true;
+let premiereSaisie = false;
+
+/* HORLOGE UTC */
+
+function updateUTC(){
+
+    if(!horlogeActive) return;
+
+    const now = new Date();
+
+    document.getElementById("date").value =
+        String(now.getUTCDate()).padStart(2,"0") + "/" +
+        String(now.getUTCMonth()+1).padStart(2,"0") + "/" +
+        String(now.getUTCFullYear()).slice(-2);
+
+    document.getElementById("utc").value =
+        String(now.getUTCHours()).padStart(2,"0") + ":" +
+        String(now.getUTCMinutes()).padStart(2,"0") + ":" +
+        String(now.getUTCSeconds()).padStart(2,"0");
+}
+
+updateUTC();
+setInterval(updateUTC,1000);
+
+/* RACCOURCIS */
+
+const date=document.getElementById("date");
+const utc=document.getElementById("utc");
+const freq=document.getElementById("freq");
+const call=document.getElementById("call");
+const prenom=document.getElementById("prenom");
+const qth=document.getElementById("qth");
+const locator=document.getElementById("locator");
+const report=document.getElementById("report");
+const myqth=document.getElementById("myqth");
+const mylocator=document.getElementById("mylocator");
+const myreport=document.getElementById("myreport");
+const distance=document.getElementById("distance");
+
+/* MAJUSCULES */
+
+document.querySelectorAll("input").forEach(champ=>{
+
+    champ.addEventListener("input",e=>{
+
+        e.target.value =
+            e.target.value.toUpperCase();
+
+    });
+
+});
+
+/* GEL DATE/HEURE AU PREMIER CHAMP */
+
+[
+date,
+utc,
+freq,
+call,
+prenom,
+qth,
+locator,
+report,
+myqth,
+mylocator,
+myreport
+
+].forEach(champ=>{
+
+    champ.addEventListener("input",()=>{
+
+        if(!premiereSaisie){
+
+            premiereSaisie=true;
+            horlogeActive=false;
+
+        }
+
+    });
+
+});
+
+/* NAVIGATION PAR ENTREE */
+
+const champs=[...document.querySelectorAll("input")];
+
+champs.forEach((champ,index)=>{
+
+    champ.addEventListener("keydown",e=>{
+
+        if(e.key==="Enter"){
+
+            e.preventDefault();
+
+            if(index < champs.length-1){
+
+                champs[index+1].focus();
+
+            }else{
+
+                saveQSO();
+
+            }
+        }
+    });
+
+});
+
+/* CALCUL MAIDENHEAD */
+
+function maidenToLatLon(locator){
+
+    locator = locator.toUpperCase();
+
+    if(locator.length < 4) return null;
+
+    let lon=(locator.charCodeAt(0)-65)*20-180;
+    let lat=(locator.charCodeAt(1)-65)*10-90;
+
+    lon+=parseInt(locator[2])*2;
+    lat+=parseInt(locator[3]);
+
+    if(locator.length>=6){
+
+        lon+=(locator.charCodeAt(4)-65)*(5/60);
+        lat+=(locator.charCodeAt(5)-65)*(2.5/60);
+
+    }
+
+    if(locator.length>=8){
+
+        lon+=parseInt(locator[6])*(0.5/60);
+        lat+=parseInt(locator[7])*(0.25/60);
+
+    }
+
+    return {lat,lon};
+}
+
+function distanceKM(loc1,loc2){
+
+    const p1=maidenToLatLon(loc1);
+    const p2=maidenToLatLon(loc2);
+
+    if(!p1 || !p2) return "";
+
+    const R=6371;
+
+    const dLat=(p2.lat-p1.lat)*Math.PI/180;
+    const dLon=(p2.lon-p1.lon)*Math.PI/180;
+
+    const a=
+    Math.sin(dLat/2)**2 +
+    Math.cos(p1.lat*Math.PI/180) *
+    Math.cos(p2.lat*Math.PI/180) *
+    Math.sin(dLon/2)**2;
+
+    return Math.round(
+        R*2*Math.atan2(
+            Math.sqrt(a),
+            Math.sqrt(1-a)
+        )
+    );
+}
+
+function updateDistance(){
+
+    distance.value =
+        distanceKM(
+            locator.value,
+            mylocator.value
+        );
+}
+
+locator.addEventListener("input",updateDistance);
+mylocator.addEventListener("input",updateDistance);
+
+/* MEMOIRE */
+
+myqth.value =
+localStorage.getItem("myqth") || "";
+
+mylocator.value =
+localStorage.getItem("mylocator") || "";
+
+/* CARNET */
+
+function getLog(){
+
+    return JSON.parse(
+        localStorage.getItem("qsoLog") || "[]"
+    );
+}
+
+function saveLog(data){
+
+    localStorage.setItem(
+        "qsoLog",
+        JSON.stringify(data)
+    );
+}
+
+function renderTable(){
+
+    const data=getLog();
+
+    logBody.innerHTML="";
+
+    data.forEach((row,index)=>{
+
+        const tr=document.createElement("tr");
+
+        tr.innerHTML=
+            row.map(v=>`<td>${v}</td>`).join("");
+
+        tr.onclick=()=>editRow(index);
+
+        logBody.appendChild(tr);
+
+    });
+}
+
+/* ENREGISTRER */
+
+function saveQSO(){
+
+    localStorage.setItem("myqth",myqth.value);
+    localStorage.setItem("mylocator",mylocator.value);
+
+    const row=[
+
+        date.value,
+        utc.value,
+        freq.value,
+        call.value,
+        prenom.value,
+        qth.value,
+        locator.value,
+        report.value,
+        myqth.value,
+        mylocator.value,
+        myreport.value,
+        distance.value
+
+    ];
+
+    let data=getLog();
+
+    if(editIndex>=0){
+
+        data[editIndex]=row;
+        editIndex=-1;
+
+    }else{
+
+        data.push(row);
+
+    }
+
+    saveLog(data);
+    renderTable();
+
+    freq.value="";
+    call.value="";
+    prenom.value="";
+    qth.value="";
+    locator.value="";
+    report.value="";
+    myreport.value="";
+    distance.value="";
+
+    premiereSaisie=false;
+    horlogeActive=true;
+
+    updateUTC();
+
+    freq.focus();
+}
+
+/* MODIFICATION */
+
+function editRow(index){
+
+    const row=getLog()[index];
+
+    const ids=[
+        "date","utc","freq","call",
+        "prenom","qth","locator","report",
+        "myqth","mylocator","myreport","distance"
+    ];
+
+    ids.forEach((id,i)=>{
+
+        document.getElementById(id).value=row[i];
+
+    });
+
+    editIndex=index;
+    horlogeActive=false;
+    premiereSaisie=true;
+}
+
+/* EXPORT CSV */
+
+function exportCSV(){
+
+    let csv="DATE;UTC;FREQUENCE;INDICATIF;PRENOM;QTH;LOCATOR;REPORT;MONQTH;MONLOCATOR;MONREPORT;DISTANCE\n";
+
+    getLog().forEach(row=>{
+
+        csv += row.join(";") + "\n";
+
+    });
+
+    const blob=new Blob(
+        [csv],
+        {type:"text/csv;charset=utf-8;"}
+    );
+
+    const link=document.createElement("a");
+
+    link.href=
+        URL.createObjectURL(blob);
+
+    link.download="Carnet_QSO.csv";
+
+    link.click();
+}
+
+/* EFFACEMENT */
+
+function clearLog(){
+
+    if(confirm("EFFACER LE CARNET ?")){
+
+        localStorage.removeItem("qsoLog");
+        renderTable();
+
+    }
+}
+
+renderTable();
+
+</script>
+
+</body>
+</html>
